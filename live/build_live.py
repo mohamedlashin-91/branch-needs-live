@@ -204,6 +204,23 @@ def laptop_stock(key, ref, si_of):
     return t, items, sis, qn
 
 
+def morning_as_live(key, ref, qm):
+    """A new morning build is live but neither the website nor the laptop has newer stock: publish the morning stock
+    itself under the new build, so branch pages show "stock as of <morning time>" instead of "Live stock not available".
+    Only once per build (when the branch pages still carry another build). Returns (time, items, branch si list, qn) or None."""
+    try:
+        on_pages = get_json(f'{PAGES}{key}/meta.json', tries=1).get('sx', '')
+    except Exception:
+        on_pages = ''
+    if on_pages == ref['sx']:
+        return None
+    t = f"{ref.get('stock_date', '')} {ref.get('stock_time', '')}".strip()
+    if not re.match(r'^\d{4}-\d\d-\d\d \d\d:\d\d$', t) or not qm:
+        return None
+    print(f'no newer stock yet: publishing the morning stock of {t} for the new build')
+    return t, sorted({it for _, it in qm}), sorted({si for si, _ in qm}), dict(qm)
+
+
 def alloc_lines(ref, qn, qm, spm, in_file):
     """Live quantity of every planned transfer line, per scope. Returns {si: {"<scope>|<partner si>:<item>": [qty, why]}}
     only for lines now smaller than planned (why: c = receiver covered / has enough, s = sender has no spare, l = less)."""
@@ -289,6 +306,7 @@ def main():
     print('morning stock lines', len(qm))
 
     got = download(url, 'stock.xlsx')
+    src = 'web'
     if got is not None:
         t0, path = got
         tstr = t0.strftime('%Y-%m-%d %H:%M')
@@ -305,15 +323,17 @@ def main():
         for a, b in zip(*nz):
             qn[(sis[b], items[a])] = int(A[a, b])
     else:
-        lap = laptop_stock(key, ref, si_of)
+        lap, src = laptop_stock(key, ref, si_of), 'pc'
         if lap is None:
             if not os.environ.get('LOCAL_SITE') and carry_over(url, key, ref):
                 return
-            mark(False, 'stock website did not answer and the laptop has no newer stock - nothing published this time')
+            lap, src = morning_as_live(key, ref, qm), 'morning'
+            if lap is None:
+                mark(False, 'stock website did not answer and the laptop has no newer stock - nothing published this time')
         tstr, items, sis, qn = lap
         cols = sis
     print(f'stock rows {len(items)}, catalog branches in the file {len(cols)} of {len(codes)}')
-    if len(items) < 20000 or len(cols) < 0.8 * len(codes):
+    if src != 'morning' and (len(items) < 20000 or len(cols) < 0.8 * len(codes)):
         mark(False, 'stock file looks incomplete - nothing published this time')
     in_file = set(sis)
     tm, tn = {}, {}
@@ -373,7 +393,7 @@ def main():
             s[it].sort(key=lambda z: -z[1])
         json.dump(s, open(f'{OUT}/{key}/i/{k:02d}.json', 'w'), separators=(',', ':'))
     miss = sorted(set(range(len(codes))) - in_file)        # branches missing from this file keep their morning stock on the site
-    json.dump({'t': tstr, 'sx': sx, 'src': 'web' if got is not None else 'pc', 'rows': len(items), 'branches': len(cols), 'miss': miss, 'changed': sum(len(v) for v in chg.values())},
+    json.dump({'t': tstr, 'sx': sx, 'src': src, 'rows': len(items), 'branches': len(cols), 'miss': miss, 'changed': sum(len(v) for v in chg.values())},
               open(f'{OUT}/{key}/meta.json', 'w'))
     open(f'{OUT}/index.html', 'w').write('<!doctype html><title>.</title>')
     open(f'{OUT}/robots.txt', 'w').write('User-agent: *\nDisallow: /\n')

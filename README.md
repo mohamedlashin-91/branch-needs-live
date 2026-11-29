@@ -21,3 +21,6 @@ small Firebase site (`pc.json.gz` under the same hidden folder name). The job us
 both the morning stock and the live stock already published. When the laptop is off and the website still shows the
 check page, branch pages keep the last good stock with "Not updated since". Optional secrets for later, if the website
 team allows the job in: `STOCK_EXPORT_URL`, `STOCK_HEADER`.
+
+## Morning stock after a new build (since 29 Nov 2026)
+When a new morning build is live but neither the website nor the laptop has newer stock, the job publishes the morning stock itself under the new build (meta src = "morning"), once per build. Branch pages then show the stock as of the morning instead of "Live stock not available" until the next newer stock arrives.
