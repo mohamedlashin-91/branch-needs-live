@@ -24,3 +24,10 @@ team allows the job in: `STOCK_EXPORT_URL`, `STOCK_HEADER`.
 
 ## Morning stock after a new build (since 29 Nov 2026)
 When a new morning build is live but neither the website nor the laptop has newer stock, the job publishes the morning stock itself under the new build (meta src = "morning"), once per build. Branch pages then show the stock as of the morning instead of "Live stock not available" until the next newer stock arrives.
+
+## Half-hourly watch in Claude (since 30 Nov 2026)
+A Claude scheduled task ("Branch Needs Live Stock Watch") runs about 11 minutes after each slot (6:18 AM - 2:18 AM Riyadh)
+and runs `python3 watch/live_watch.py`. It only reads this job's runs and logs, with one exception: if no run is
+running or queued (the self-starting chain has stopped), it starts the job again. It messages Mohamed only when the
+stock has not updated for 2 slots in a row (about an hour), again after 6 slots, and once when it updates again
+(messages 7 AM - midnight only). The file is outside `live/`, so changing it does not start the stock job.
