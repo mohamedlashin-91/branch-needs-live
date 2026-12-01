@@ -18,6 +18,8 @@ import gzip, hashlib, json, os, re, subprocess, sys, time, urllib.parse, urllib.
 from datetime import datetime, timedelta, timezone
 import numpy as np
 from python_calamine import CalamineWorkbook
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from names import live_names
 
 SITE = 'https://branch-needs.web.app/data/'
 PAGES = 'https://mohamedlashin-91.github.io/branch-needs-live/'
@@ -109,7 +111,7 @@ def carry_over(url, key, ref):
         return False                                      # the new folder is already live: nothing to carry over
     except Exception:
         pass
-    old = hashlib.sha256((url + '|bn-live').encode()).hexdigest()[:24]
+    old = hashlib.sha256((url + '|bn-live-2').encode()).hexdigest()[:24]   # the name used until LIVE_SALT (1 Dec 2026)
     print(f'::add-mask::{old}')
     try:
         m = get_json(f'{pages}{old}/meta.json')
@@ -140,7 +142,7 @@ def carry_over(url, key, ref):
 def publish_off(why):
     """Kill switch: publish only a meta.json the site will not accept (sx 'off'), so pages show the morning numbers."""
     url = os.environ['STOCK_URL'].strip()
-    key = hashlib.sha256((url + '|bn-live-2').encode()).hexdigest()[:24]
+    key = live_names()[0]
     print(f'::add-mask::{key}'); print(f'::add-mask::{urllib.parse.urlparse(url).hostname}')
     os.makedirs(f'{OUT}/{key}', exist_ok=True)
     json.dump({'t': datetime.now(RIYADH).strftime('%Y-%m-%d %H:%M'), 'sx': 'off'}, open(f'{OUT}/{key}/meta.json', 'w'))
@@ -282,9 +284,9 @@ def main():
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'OFF')):
         return publish_off('live/OFF is present')
     url = os.environ['STOCK_URL'].strip()
-    key = hashlib.sha256((url + '|bn-live-2').encode()).hexdigest()[:24]
-    print(f'::add-mask::{key}'); print(f'::add-mask::{urllib.parse.urlparse(url).hostname}')
-    ref = json.load(open('ref.json')) if os.path.exists('ref.json') else get_json(f'{SITE}lr_{key}.json')
+    key, lrk = live_names()
+    print(f'::add-mask::{key}'); print(f'::add-mask::{lrk}'); print(f'::add-mask::{urllib.parse.urlparse(url).hostname}')
+    ref = json.load(open('ref.json')) if os.path.exists('ref.json') else get_json(f'{SITE}lr_{lrk}.json')
     sx, codes, BR = ref['sx'], ref['codes'], ref['br']
     print(f'::add-mask::{sx}')
     si_of = {c: i for i, c in enumerate(codes)}

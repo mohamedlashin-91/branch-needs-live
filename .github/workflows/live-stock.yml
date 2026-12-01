@@ -55,6 +55,7 @@ jobs:
         id: ref
         env:
           STOCK_URL: ${{ secrets.STOCK_URL }}
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
         run: python3 live/ref.py
       - name: Morning stock (once per build)
         uses: actions/cache@v4
@@ -65,6 +66,7 @@ jobs:
         id: build
         env:
           STOCK_URL: ${{ secrets.STOCK_URL }}
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
           STOCK_EXPORT_URL: ${{ secrets.STOCK_EXPORT_URL }}
           STOCK_HEADER: ${{ secrets.STOCK_HEADER }}
         run: python3 -u live/build_live.py
@@ -101,12 +103,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STOCK_URL: ${{ secrets.STOCK_URL }}
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           last=$(python3 - <<'PY'
           import hashlib, json, os, urllib.request
           from datetime import datetime, timedelta, timezone
-          k = hashlib.sha256((os.environ['STOCK_URL'].strip() + '|bn-live-2').encode()).hexdigest()[:24]
+          k = hashlib.sha256((os.environ['LIVE_SALT'].strip() + '|bn-live-3').encode()).hexdigest()[:24]
           try:
               m = json.load(urllib.request.urlopen(f'https://mohamedlashin-91.github.io/branch-needs-live/{k}/meta.json', timeout=30))
               t = datetime.strptime(m['t'], '%Y-%m-%d %H:%M').replace(tzinfo=timezone(timedelta(hours=3)))
@@ -157,6 +160,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STOCK_URL: ${{ secrets.STOCK_URL }}
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
         run: |
           wait=$(python3 - <<'PY'
           import datetime as dt
@@ -173,7 +177,7 @@ jobs:
           echo "next run in $(( (wait + 40) / 60 )) minutes"
           # While waiting, look once a minute (headers only) for a new morning build of the site. When one goes live,
           # start the next run at once, so the branch pages get live stock again within minutes, not at the next slot.
-          lr=$(python3 -c "import hashlib,os;print('https://branch-needs.web.app/data/lr_'+hashlib.sha256((os.environ['STOCK_URL'].strip()+'|bn-lr-2').encode()).hexdigest()[:24]+'.json')")
+          lr=$(python3 -c "import hashlib,os;print('https://branch-needs.web.app/data/lr_'+hashlib.sha256((os.environ['LIVE_SALT'].strip()+'|bn-lr-3').encode()).hexdigest()[:24]+'.json')")
           etag() { curl -sI --max-time 20 "$lr" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="etag:"||tolower($1)=="content-length:"{s=s $2} END{print s}'; }
           e0=$(etag); end=$(( $(date +%s) + wait ))
           while [ "$(date +%s)" -lt "$end" ]; do

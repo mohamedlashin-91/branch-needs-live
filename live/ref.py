@@ -3,10 +3,10 @@ Nothing secret is printed: the hidden folder name and the build token are masked
 import hashlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_live import SITE, get_json
+from names import live_names
 
 url = os.environ['STOCK_URL'].strip()
-key = hashlib.sha256((url + '|bn-live-2').encode()).hexdigest()[:24]      # live folder (masked, never printed)
-lrk = hashlib.sha256((url + '|bn-lr-2').encode()).hexdigest()[:24]        # link file on the site, a different name
+key, lrk = live_names()                                                   # live folder / link file (masked, never printed)
 print(f'::add-mask::{key}')
 print(f'::add-mask::{lrk}')
 import urllib.parse
