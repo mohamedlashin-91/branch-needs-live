@@ -5,7 +5,8 @@ Each run:
      Find Item token of the morning build), plus the morning stock (Find Item files, cached once per build);
   2. downloads the store website's stock export (all branches, all items) - retried if the website is slow;
   3. publishes, under a hidden folder, only BRANCH stock (warehouse columns are dropped):
-       meta.json         time of this stock, morning build token
+       meta.json         time of this stock, morning build token, fp (fingerprint of the branch stock: when the next
+                         download gives exactly the same branch stock, nothing is published and pages keep this time)
        b/<store>.json    for each of your branches: o = its own items whose stock changed since the morning
                          (new quantity), d = {partner si: {item: change since the morning}} for its partners / items
        i/<00-99>.json    Find Item: {item: [[si, quantity], ...]} for every catalog branch that holds it now
@@ -352,6 +353,26 @@ def main():
     if dup:
         print('duplicate item rows in the file:', dup)
 
+    # 7 Dec 2026: the store website sometimes stops updating its own stock for 30-60 minutes (seen around 7 AM,
+    # 10 AM, noon and 9 PM) and keeps giving the same file. Publishing that again under the new download time made
+    # branch pages say "Live stock <new time>" for old numbers. So: when the branch stock is exactly the same as the
+    # stock already on the branch pages (same morning build), publish nothing. Pages then keep the time of that stock
+    # and show "Not updated since" once it is over 75 minutes old; the stale alert and the Claude watch see it too.
+    fp = hashlib.sha256(('|'.join(map(str, sorted(in_file))) + '#' + '\n'.join(
+        f'{si}:{it}:{q}' for (si, it), q in sorted(qn.items()) if q)).encode()).hexdigest()[:20]
+    if src != 'morning':
+        prev = {}
+        if not os.environ.get('LOCAL_SITE') or os.path.exists(os.path.join(os.environ['LOCAL_SITE'], 'meta.json')):
+            try:
+                prev = get_json(f'{PAGES}{key}/meta.json', tries=2)
+            except Exception:
+                prev = {}
+        if prev.get('sx') == sx and prev.get('fp') == fp:
+            open('same.flag', 'w').write(str(prev.get('t', '')))
+            print(f'same branch stock as the stock already on the branch pages ({prev.get("t")}): the store website '
+                  f'has not updated its stock since then')
+            mark(False, f'website stock unchanged - nothing published this time (pages keep the stock of {prev.get("t")})')
+
     # changes since the morning, per branch (si): {item: new - morning}
     chg = {}
     for k_ in set(qm) | set(qn):
@@ -395,7 +416,7 @@ def main():
             s[it].sort(key=lambda z: -z[1])
         json.dump(s, open(f'{OUT}/{key}/i/{k:02d}.json', 'w'), separators=(',', ':'))
     miss = sorted(set(range(len(codes))) - in_file)        # branches missing from this file keep their morning stock on the site
-    json.dump({'t': tstr, 'sx': sx, 'src': src, 'rows': len(items), 'branches': len(cols), 'miss': miss, 'changed': sum(len(v) for v in chg.values())},
+    json.dump({'t': tstr, 'sx': sx, 'src': src, 'rows': len(items), 'branches': len(cols), 'miss': miss, 'changed': sum(len(v) for v in chg.values()), 'fp': fp},
               open(f'{OUT}/{key}/meta.json', 'w'))
     open(f'{OUT}/index.html', 'w').write('<!doctype html><title>.</title>')
     open(f'{OUT}/robots.txt', 'w').write('User-agent: *\nDisallow: /\n')

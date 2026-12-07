@@ -8,6 +8,8 @@ For each slot it looks at the job's publish log and calls the result:
   laptop   website blocked, the laptop backup's newer stock was published
   morning  no newer stock yet, the new morning build's stock was published
   blocked  website blocked and no newer laptop stock: nothing published
+  same     the website gave exactly the same branch stock as the one already published (its own stock did not
+           update): nothing published, pages keep the earlier stock time (since 7 Dec 2026)
   failed   the publish step failed for another reason
   missed   no run at all for that slot
 The first three are good; the rest are bad. "streak" = bad slots in a row, newest first.
@@ -60,7 +62,7 @@ def slots_back(now, n):
 def classify(log, pub):
     """Result of one run from its publish-job log."""
     m = re.search(r'published stock of (\d{4}-\d\d-\d\d \d\d:\d\d)', log)
-    pages = re.search(r'branch pages now (\d{4}-\d\d-\d\d \d\d:\d\d)', log)
+    pages = re.search(r'(?:branch pages now|pages keep the stock of) (\d{4}-\d\d-\d\d \d\d:\d\d)', log)
     lap = re.search(r'laptop backup: stock of (\d{4}-\d\d-\d\d \d\d:\d\d)', log)
     b = re.search(r'build of (\S+) morning stock (\S+) (\d\d:\d\d)', log)
     info = {'stock': m.group(1) if m else None,
@@ -76,6 +78,8 @@ def classify(log, pub):
         res = 'laptop'
     elif m:
         res = 'web'
+    elif 'website stock unchanged' in log:
+        res = 'same'                         # the website gave the same branch stock again (its stock did not update)
     elif 'nothing published' in log or info['blocked_by_website']:
         res = 'blocked'
     else:
