@@ -153,9 +153,20 @@ def main():
                 break
             prev_streak += 1
 
+    # 7 Dec 2026: "same" = the website gave exactly the same branch stock again. Explain it in the output itself, so the
+    # message names the real cause; the laptop backup is beside the point then (it only helps when the website blocks).
+    newest_bad = done[0][1] if done and streak else None
+    cause_notes = {}
+    if any(res == 'same' for _, res, _c in slot_res):
+        cause_notes['same'] = ('the store website itself has not updated its stock: it keeps giving exactly the same '
+                               'branch stock, so nothing new was published. The server job and the laptop are working; '
+                               'opening the laptop will not help. Branch pages keep the last stock and show "Not updated since".')
+
     good = [c for c in checked if c['result'] in GOOD and c['info'].get('stock')]
     last_good = good[0]['info']['stock'] if good else next((c['info']['pages'] for c in checked if c['info'].get('pages')), None)
     laptop = next((c['info']['laptop_stock'] for c in checked if c['info'].get('laptop_stock')), None)
+    if newest_bad == 'same':
+        laptop = None
     build = next((c['info']['build'] for c in checked if c['info'].get('build')), None)
 
     actions = []
@@ -197,6 +208,7 @@ def main():
         'streak_bad': streak, 'previous_streak_bad': prev_streak,
         'last_good_stock': last_good, 'laptop_backup_last_stock': laptop,
         'morning_build': build, 'chain_running': bool(active), 'restart': restart,
+        'newest_bad_slot': newest_bad, 'cause_notes': cause_notes,
     }, ensure_ascii=False, indent=1))
 
 
