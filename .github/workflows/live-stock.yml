@@ -88,6 +88,21 @@ jobs:
       - id: deployment2
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
+      - name: Check the published stock is really served (11 Dec 2026 - Pages once reported success but kept the old files)
+        id: verify
+        if: steps.build.outputs.published == 'true'
+        continue-on-error: true
+        env:
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
+        run: python3 live/verify.py "${{ steps.build.outputs.t }}" 180
+      - id: deployment3
+        if: steps.build.outputs.published == 'true' && steps.verify.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - name: Check again after the second publish - the run fails and emails the owner if the stock is still not served
+        if: steps.build.outputs.published == 'true' && steps.verify.outcome == 'failure'
+        env:
+          LIVE_SALT: ${{ secrets.LIVE_SALT }}
+        run: python3 live/verify.py "${{ steps.build.outputs.t }}" 240
       - name: Delete the uploaded copies (on a public repo they could be downloaded)
         if: always()
         env:

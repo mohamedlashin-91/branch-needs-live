@@ -93,11 +93,14 @@ def download(url, path, tries=4):
     return None
 
 
-def mark(published, why=''):
-    """Tell the workflow whether this run published (the Pages steps run only then). A run that publishes nothing
-    because the website refused the stock is not a failure: no "Run failed" email; the stale alert covers it."""
+def mark(published, why='', t=''):
+    """Tell the workflow whether this run published (the Pages steps run only then) and the stock time it published
+    (the workflow checks that time is really served after the deploy). A run that publishes nothing because the
+    website refused the stock is not a failure: no "Run failed" email; the stale alert covers it."""
     with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a') as f:
         f.write(f"published={'true' if published else 'false'}\n")
+        if t:
+            f.write(f"t={t}\n")
     if not published:
         print(why)
         sys.exit(0)
@@ -361,6 +364,20 @@ def main():
     fp = hashlib.sha256(('|'.join(map(str, sorted(in_file))) + '#' + '\n'.join(
         f'{si}:{it}:{q}' for (si, it), q in sorted(qn.items()) if q)).encode()).hexdigest()[:20]
     if src != 'morning':
+        # 11 Dec 2026: the website sometimes gives a file no newer than the stock the morning build was made from
+        # (its own stock stalled). Identical to the morning stock = nothing new: publish nothing (a first run after a
+        # new build carries the morning stock over, so pages never show 'not available').
+        fpm = hashlib.sha256(('|'.join(map(str, sorted(in_file))) + '#' + '\n'.join(
+            f'{si}:{it}:{q}' for (si, it), q in sorted(qm.items()) if q and si in in_file)).encode()).hexdigest()[:20]
+        if fp == fpm:
+            lap = None if os.environ.get('LOCAL_SITE') else morning_as_live(key, ref, qm)   # None once the pages carry this build
+            if lap is not None:
+                tstr, items, sis, qn = lap
+                src = 'morning'
+            else:
+                open('same.flag', 'w').write(str(ref.get('stock_time', '')))
+                mark(False, f"website stock identical to the morning stock ({ref.get('stock_time')}) - nothing published "
+                            f"this time (pages keep the stock they have)")
         prev = {}
         if not os.environ.get('LOCAL_SITE') or os.path.exists(os.path.join(os.environ['LOCAL_SITE'], 'meta.json')):
             try:
@@ -422,7 +439,7 @@ def main():
     open(f'{OUT}/robots.txt', 'w').write('User-agent: *\nDisallow: /\n')
     open(f'{OUT}/.nojekyll', 'w').write('')
     print(f'published stock of {tstr}: {len(BR)} branch files, {sum(len(v) for v in chg.values())} changed lines since the morning')
-    mark(True)
+    mark(True, t=tstr)
 
 
 if __name__ == '__main__':

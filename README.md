@@ -42,3 +42,11 @@ and runs `python3 watch/live_watch.py`. It only reads this job's runs and logs, 
 running or queued (the self-starting chain has stopped), it starts the job again. It messages Mohamed only when the
 stock has not updated for 2 slots in a row (about an hour), again after 6 slots, and once when it updates again
 (messages 7 AM - midnight only). The file is outside `live/`, so changing it does not start the stock job.
+
+## Served-stock check and stale-stock guard (since 11 Dec 2026)
+On 11 Dec 2026 the 8:36 PM publish was reported as a success by GitHub, but Pages kept serving the 7:37 PM files for an
+hour. Each publishing run now reads the served `meta.json` after the deploy (`live/verify.py`, up to 3 minutes); when the
+published time is not served it deploys the same files again and checks once more (the run fails, and emails the owner, if
+it is still not served). The job also no longer publishes a website file whose branch stock is identical to the morning
+build's stock (the website's own stock stalled): the first run after a new build carries the morning stock over as before,
+later runs publish nothing and the pages keep the stock they have.
