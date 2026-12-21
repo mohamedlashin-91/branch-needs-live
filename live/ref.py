@@ -11,7 +11,7 @@ print(f'::add-mask::{key}')
 print(f'::add-mask::{lrk}')
 import urllib.parse
 print(f'::add-mask::{urllib.parse.urlparse(url).hostname}')
-ref = get_json(f'{SITE}lr_{lrk}.json', keep='lrcache')   # 21 Dec 2026: downloaded again only when it changed
+ref = get_json(f'{SITE}lr_{lrk}.json', keep='lrcache')   # 21 Dec 2026: downloaded again only when it changed (ETag + size)
 print(f"::add-mask::{ref['sx']}")
 json.dump(ref, open('ref.json', 'w'))
 with open(os.environ.get('GITHUB_OUTPUT', '/dev/null'), 'a') as f:

@@ -31,47 +31,42 @@ OUT = 'site'
 
 def get_json(url, tries=3, keep=None):
     """21 Dec 2026 (Firebase free download limit, 10 GB a month): files are asked for compressed (Accept-Encoding: gzip;
-    the 5.7 MB link file comes as 1.2 MB). keep = a folder: the file is kept there with its ETag and downloaded again
-    only when it changed (the server answers 304 Not Modified, a few bytes). get_json.fresh says if it was downloaded."""
+    the 5.7 MB link file comes as 1.2 MB). keep = a folder: the file is kept there and downloaded again only when it
+    changed. Checked with a headers-only request (ETag + size of the file, the same check the "next" job uses to see a new
+    build); Firebase does not answer 304 to If-None-Match for the compressed copy. get_json.fresh says if it was downloaded."""
     if os.environ.get('LOCAL_SITE'):                      # local test: read the site files from a folder
         return json.load(open(os.path.join(os.environ['LOCAL_SITE'], url.rsplit('/', 1)[-1]), encoding='utf-8'))
     get_json.fresh = True
-    kept = None
+    sig = None
     if keep:
         try:
+            with urllib.request.urlopen(urllib.request.Request(url, method='HEAD', headers={'Cache-Control': 'no-cache'}), timeout=60) as r:
+                if r.headers.get('ETag') and r.headers.get('Content-Length'):
+                    sig = f"{r.headers['ETag']}|{r.headers['Content-Length']}"
+        except Exception as e:
+            print('headers check failed', type(e).__name__, '- downloading the file')
+        try:
             kept = json.load(open(os.path.join(keep, 'meta.json')))
-            if kept.get('url') != url or not kept.get('etag') or not os.path.exists(os.path.join(keep, 'body.gz')):
-                kept = None
+            if sig and kept.get('url') == url and kept.get('sig') == sig:
+                d = json.loads(gzip.decompress(open(os.path.join(keep, 'body.gz'), 'rb').read()).decode('utf-8'))
+                get_json.fresh = False
+                print('link file not changed since the last download (same ETag and size) - kept copy used')
+                return d
         except Exception:
-            kept = None
+            pass
     k = 0
     while True:
         try:
-            h = {'Cache-Control': 'no-cache', 'Accept-Encoding': 'gzip'}
-            if kept:
-                h['If-None-Match'] = kept['etag']
-            try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120) as r:
-                    raw, enc, etag = r.read(), (r.headers.get('Content-Encoding') or '').lower(), r.headers.get('ETag')
-            except urllib.error.HTTPError as e:
-                if e.code == 304 and kept:
-                    try:
-                        d = json.loads(gzip.decompress(open(os.path.join(keep, 'body.gz'), 'rb').read()).decode('utf-8'))
-                        get_json.fresh = False
-                        print('link file not changed since the last download (304) - kept copy used')
-                        return d
-                    except Exception:
-                        print('kept copy not readable - downloading the file again')
-                        kept = None
-                        continue                  # ask again at once without the ETag (not counted as a try)
-                raise
+            req = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'Accept-Encoding': 'gzip'})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw, enc = r.read(), (r.headers.get('Content-Encoding') or '').lower()
             body = gzip.decompress(raw) if enc == 'gzip' or raw[:2] == b'\x1f\x8b' else raw
             d = json.loads(body.decode('utf-8'))
-            if keep and etag:
-                os.makedirs(keep, exist_ok=True)
-                open(os.path.join(keep, 'body.gz'), 'wb').write(gzip.compress(body, 6))
-                json.dump({'url': url, 'etag': etag}, open(os.path.join(keep, 'meta.json'), 'w'))
             if keep:
+                if sig:
+                    os.makedirs(keep, exist_ok=True)
+                    open(os.path.join(keep, 'body.gz'), 'wb').write(gzip.compress(body, 6))
+                    json.dump({'url': url, 'sig': sig}, open(os.path.join(keep, 'meta.json'), 'w'))
                 print(f'link file downloaded: {len(raw) / 1e6:.2f} MB ({enc or "not compressed"})')
             return d
         except Exception as e:
