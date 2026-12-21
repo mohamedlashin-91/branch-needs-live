@@ -32,8 +32,9 @@ OUT = 'site'
 def get_json(url, tries=3, keep=None):
     """21 Dec 2026 (Firebase free download limit, 10 GB a month): files are asked for compressed (Accept-Encoding: gzip;
     the 5.7 MB link file comes as 1.2 MB). keep = a folder: the file is kept there and downloaded again only when it
-    changed. Checked with a headers-only request (ETag + size of the file, the same check the "next" job uses to see a new
-    build); Firebase does not answer 304 to If-None-Match for the compressed copy. get_json.fresh says if it was downloaded."""
+    changed. Checked with a headers-only request: Firebase's ETag is the SHA-256 of the file, the same on every server (seen
+    21 Dec 2026); that answer carries no size, Firebase gives no 304 for the compressed copy and ignores byte ranges.
+    get_json.fresh says if it was downloaded."""
     if os.environ.get('LOCAL_SITE'):                      # local test: read the site files from a folder
         return json.load(open(os.path.join(os.environ['LOCAL_SITE'], url.rsplit('/', 1)[-1]), encoding='utf-8'))
     get_json.fresh = True
@@ -41,8 +42,8 @@ def get_json(url, tries=3, keep=None):
     if keep:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, method='HEAD', headers={'Cache-Control': 'no-cache'}), timeout=60) as r:
-                if r.headers.get('ETag') and r.headers.get('Content-Length'):
-                    sig = f"{r.headers['ETag']}|{r.headers['Content-Length']}"
+                if r.headers.get('ETag'):             # SHA-256 of the file; the headers-only answer has no size
+                    sig = r.headers['ETag']
         except Exception as e:
             print('headers check failed', type(e).__name__, '- downloading the file')
         try:
@@ -50,7 +51,7 @@ def get_json(url, tries=3, keep=None):
             if sig and kept.get('url') == url and kept.get('sig') == sig:
                 d = json.loads(gzip.decompress(open(os.path.join(keep, 'body.gz'), 'rb').read()).decode('utf-8'))
                 get_json.fresh = False
-                print('link file not changed since the last download (same ETag and size) - kept copy used')
+                print('link file not changed since the last download (same ETag) - kept copy used')
                 return d
         except Exception:
             pass
