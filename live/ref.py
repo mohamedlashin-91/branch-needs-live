@@ -11,9 +11,10 @@ print(f'::add-mask::{key}')
 print(f'::add-mask::{lrk}')
 import urllib.parse
 print(f'::add-mask::{urllib.parse.urlparse(url).hostname}')
-ref = get_json(f'{SITE}lr_{lrk}.json')
+ref = get_json(f'{SITE}lr_{lrk}.json', keep='lrcache')   # 21 Dec 2026: downloaded again only when it changed
 print(f"::add-mask::{ref['sx']}")
 json.dump(ref, open('ref.json', 'w'))
 with open(os.environ.get('GITHUB_OUTPUT', '/dev/null'), 'a') as f:
     f.write('build=' + hashlib.sha256(ref['sx'].encode()).hexdigest()[:12] + '\n')
+    f.write('lr_new=' + ('true' if get_json.fresh else 'false') + '\n')
 print('link file of', ref.get('built'), '-', len(ref['br']), 'branches')

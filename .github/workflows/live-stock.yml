@@ -51,12 +51,25 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q python-calamine numpy
+      - name: Last copy of the link file (21 Dec 2026 - Firebase free downloads are 10 GB a month; the 5.7 MB file is downloaded again only when it changed)
+        uses: actions/cache/restore@v4
+        with:
+          path: lrcache
+          key: lr-latest
+          restore-keys: lr-
       - name: Read the day's link file
         id: ref
         env:
           STOCK_URL: ${{ secrets.STOCK_URL }}
           LIVE_SALT: ${{ secrets.LIVE_SALT }}
         run: python3 live/ref.py
+      - name: Keep the new link file for the next runs
+        if: steps.ref.outputs.lr_new == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: lrcache
+          key: lr-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Morning stock (once per build)
         uses: actions/cache@v4
         with:
